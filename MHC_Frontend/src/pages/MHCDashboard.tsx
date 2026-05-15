@@ -601,11 +601,6 @@ export default function MHCDashboard() {
     });
   }, [dayWisePackages]);
 
-  const totalHisRows = useMemo(
-    () => scopes.reduce((sum, scope) => sum + summaries[scope.key].totalPackage, 0),
-    [summaries],
-  );
-
   if (loading && !hasLoadedSummary) return <LoadingSpinner message="Loading MHC Dashboard..." fullScreen />;
 
   return (
@@ -622,11 +617,6 @@ export default function MHCDashboard() {
 
       <div className="page-content mhc-dashboard-shell">
         {error && <div className="data-health error">{error}</div>}
-        {!error && !loading && totalHisRows === 0 && (
-          <div className="data-health warning">
-            HIS billing/package query returned no rows for {startDate} to {endDate}. EMR consultation values may still appear.
-          </div>
-        )}
 
         <motion.div className="mhc-scope-grid" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
           {scopes.map((scope) => (
