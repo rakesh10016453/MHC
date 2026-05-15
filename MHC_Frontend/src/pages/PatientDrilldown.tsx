@@ -7,6 +7,7 @@ import FacilityFilter from '../components/FacilityFilter';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useSharedFacility } from '../hooks/useSharedFacility';
 import { useSharedDateRange } from '../hooks/useSharedDateRange';
+import { getLocalIsoDate } from '../lib/utils';
 
 const PATIENT_GRID_STYLE: React.CSSProperties = {
   gridTemplateColumns: 'minmax(170px, 1fr) minmax(280px, 1.6fr) minmax(360px, 2fr) 110px 110px',
@@ -416,10 +417,7 @@ export default function PatientDrilldown() {
     const qs = new URLSearchParams({ startDate, endDate, loc: facilityId }).toString();
     if (!initialLoadDoneRef.current) setLoading(true);
 
-    Promise.all([
-      fetch(`/api/patients/drilldown?${qs}`).then(r => r.json()).catch(() => []),
-      fetch(`/api/tests/drilldown?${qs}`).then(r => r.json()).catch(() => []),
-    ]).then(([patientList, testList]) => {
+    const applyResults = (patientList: any[], testList: any[]) => {
       if (requestId !== loadRequestIdRef.current) return;
       const testMap: Record<string, TestRow[]> = {};
       for (const entry of (testList as any[])) {
@@ -432,6 +430,34 @@ export default function PatientDrilldown() {
         tatColor: p.tat && p.tat > '03:00' ? 'red' : 'green',
         tests: testMap[patientBillKey(p)] ?? [],
       })));
+    };
+
+    Promise.all([
+      fetch(`/api/patients/drilldown?${qs}`).then(r => r.json()).catch(() => []),
+      fetch(`/api/tests/drilldown?${qs}`).then(r => r.json()).catch(() => []),
+    ]).then(([patientList, testList]) => {
+      // If today has no data yet, automatically fall back to yesterday
+      if (
+        Array.isArray(patientList) && patientList.length === 0
+        && !initialLoadDoneRef.current
+        && startDate === endDate
+        && startDate === getLocalIsoDate()
+      ) {
+        const yesterday = getLocalIsoDate(new Date(Date.now() - 86400000));
+        const yqs = new URLSearchParams({ startDate: yesterday, endDate: yesterday, loc: facilityId }).toString();
+        return Promise.all([
+          fetch(`/api/patients/drilldown?${yqs}`).then(r => r.json()).catch(() => []),
+          fetch(`/api/tests/drilldown?${yqs}`).then(r => r.json()).catch(() => []),
+        ]).then(([yPatients, yTests]) => {
+          if (requestId !== loadRequestIdRef.current) return;
+          if (Array.isArray(yPatients) && yPatients.length > 0) {
+            setStartDate(yesterday);
+            setEndDate(yesterday);
+          }
+          applyResults(yPatients, yTests);
+        });
+      }
+      applyResults(patientList, testList);
     }).finally(() => {
       if (requestId !== loadRequestIdRef.current) return;
       if (!initialLoadDoneRef.current) {
@@ -439,7 +465,7 @@ export default function PatientDrilldown() {
         setLoading(false);
       }
     });
-  }, [facilityId, startDate, endDate]);
+  }, [facilityId, startDate, endDate, setStartDate, setEndDate]);
 
   useEffect(() => {
     fetchData();
